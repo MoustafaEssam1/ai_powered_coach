@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GymJam AI Fitness Coach</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  <style>
+    .mode-selector {
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    
+    .mode-btn {
+      padding: 10px 20px;
+      margin: 0 10px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: all 0.3s ease;
+    }
+    
+    .mode-btn.active {
+      background-color: #4CAF50;
+      color: white;
+    }
+    
+    .mode-btn:not(.active) {
+      background-color: #f0f0f0;
+      color: #333;
+    }
+    
+    .upload-section {
+      display: none;
+      margin: 20px 0;
+      padding: 20px;
+      border: 2px dashed #ccc;
+      border-radius: 10px;
+      text-align: center;
+    }
+    
+    .upload-section.active {
+      display: block;
+    }
+    
+    .file-input {
+      margin: 10px 0;
+    }
+    
+    .upload-btn {
+      background-color: #2196F3;
+      color: white;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    
+    .upload-btn:hover {
+      background-color: #1976D2;
+    }
+    
+    .error-message {
+      color: red;
+      margin: 10px 0;
+    }
+    
+    .success-message {
+      color: green;
+      margin: 10px 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1>GymJam AI Fitness Coach</h1>
+  </header>
+
+  <main class="main">
+    <!-- Mode Selector -->
+    <section class="mode-selector">
+      <button class="mode-btn active" data-mode="realtime">Real-time Detection</button>
+      <button class="mode-btn" data-mode="upload">Upload Video</button>
+    </section>
+
+    <!-- Upload Section -->
+    <section class="upload-section" id="uploadSection">
+      <h3>Upload Your Exercise Video</h3>
+      <p>Supported formats: MP4, AVI, MOV, MKV, WMV (Max 16MB)</p>
+      
+      <div class="file-input">
+        <input type="file" id="videoFile" accept=".mp4,.avi,.mov,.mkv,.wmv" />
+      </div>
+      
+      <div class="file-input">
+        <label for="exerciseType">Exercise Type:</label>
+        <select id="exerciseType">
+          <option value="left">Left Curl</option>
+          <option value="right">Right Curl</option>
+          <option value="pushup">Push-up</option>
+          <option value="squat">Squat</option>
+        </select>
+      </div>
+      
+      <div class="file-input">
+        <label for="targetCount">Target Count:</label>
+        <input type="number" id="targetCount" min="1" max="50" value="10" />
+        <small>Number of correct exercises to complete</small>
+      </div>
+      
+      <button class="upload-btn" id="uploadBtn">Upload & Analyze</button>
+      
+      <div id="uploadMessage"></div>
+    </section>
+
+    <!-- Exercise Controls -->
+    <section class="controls" id="exerciseControls">
+      <button class="btn" data-stream="left">Left Curl</button>
+      <button class="btn" data-stream="right">Right Curl</button>
+      <button class="btn" data-stream="pushup">Push-up</button>
+      <button class="btn" data-stream="squat">Squat</button>
+      <button class="btn btn-secondary" id="stop">Stop</button>
+    </section>
+
+    <section class="viewer">
+      <div class="video-frame">
+        <img id="stream" alt="Live stream will appear here" />
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const img = document.getElementById('stream');
+    const modeBtns = document.querySelectorAll('.mode-btn');
+    const uploadSection = document.getElementById('uploadSection');
+    const exerciseControls = document.getElementById('exerciseControls');
+    const videoFile = document.getElementById('videoFile');
+    const exerciseType = document.getElementById('exerciseType');
+    const targetCountInput = document.getElementById('targetCount');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const uploadMessage = document.getElementById('uploadMessage');
+    
+    let currentMode = 'realtime';
+    let uploadedVideoPath = '';
+
+    // Mode selection
+    modeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.mode;
+        
+        // Update active button
+        modeBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        
+        // Update sections visibility
+        if (mode === 'upload') {
+          uploadSection.classList.add('active');
+          exerciseControls.style.display = 'none';
+        } else {
+          uploadSection.classList.remove('active');
+          exerciseControls.style.display = 'block';
+        }
+        
+        currentMode = mode;
+        
+        // Stop current stream
+        img.src = '';
+      });
+    });
+
+    // Real-time exercise buttons
+    document.querySelectorAll('[data-stream]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (currentMode === 'realtime') {
+          const type = btn.dataset.stream;
+          img.src = `/video_feed_${type}`;
+        }
+      });
+    });
+
+    // Stop button
+    document.getElementById('stop').addEventListener('click', () => {
+      img.src = '';
+    });
+
+    // File upload handling
+    uploadBtn.addEventListener('click', async () => {
+      const file = videoFile.files[0];
+      const exercise = exerciseType.value;
+      const targetCount = targetCountInput.value;
+      
+      if (!file) {
+        showMessage('Please select a video file', 'error');
+        return;
+      }
+      
+      // Check file size (16MB limit)
+      if (file.size > 16 * 1024 * 1024) {
+        showMessage('File size must be less than 16MB', 'error');
+        return;
+      }
+      
+      const formData = new FormData();
+      formData.append('video', file);
+      formData.append('exercise_type', exercise);
+      formData.append('target_count', targetCount);
+      
+      try {
+        uploadBtn.disabled = true;
+        uploadBtn.textContent = 'Uploading...';
+        
+        const response = await fetch('/upload_video', {
+          method: 'POST',
+          body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+          uploadedVideoPath = result.video_path;
+          showMessage('Video uploaded successfully! Starting analysis...', 'success');
+          
+          // Start video analysis with target count
+          img.src = `/video_feed_${exercise}_upload?video_path=${encodeURIComponent(uploadedVideoPath)}&target_count=${targetCount}`;
+        } else {
+          showMessage(result.error || 'Upload failed', 'error');
+        }
+      } catch (error) {
+        showMessage('Upload failed: ' + error.message, 'error');
+      } finally {
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = 'Upload & Analyze';
+      }
+    });
+
+    function showMessage(message, type) {
+      uploadMessage.textContent = message;
+      uploadMessage.className = type === 'error' ? 'error-message' : 'success-message';
+      
+      // Clear message after 5 seconds
+      setTimeout(() => {
+        uploadMessage.textContent = '';
+        uploadMessage.className = '';
+      }, 5000);
+    }
+  </script>
+</body>
+</html> 
